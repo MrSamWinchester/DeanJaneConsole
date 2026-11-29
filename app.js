@@ -1628,6 +1628,36 @@ function toggleVideo() {
   if (!videoEl) return;
   if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
 }
+/* full screen: the box where the browser allows it, the native player on an iPhone (it only knows the video itself) */
+function toggleVideoFullscreen() {
+  const box = $('#vbox'), v = videoEl;
+  if (!box || !v) return;
+  const cur = document.fullscreenElement || document.webkitFullscreenElement;
+  if (cur) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) { v.webkitExitFullscreen(); return; }
+  const req = box.requestFullscreen || box.webkitRequestFullscreen;
+  if (req) {
+    const r = req.call(box);
+    const turn = () => { try { if (screen.orientation && screen.orientation.lock && v.videoWidth > v.videoHeight) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ignore */ } };
+    if (r && r.then) r.then(turn).catch(() => { if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); }); else turn();
+  } else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { /* ignore */ } } });
+/* on a touch screen the controls appear on a tap and go away by themselves while the video plays */
+const TOUCH = window.matchMedia('(hover:none),(max-width:700px)');
+let vuiTimer = 0;
+function showVideoUI() {
+  const box = $('#vbox'); if (!box) return;
+  box.classList.add('ui');
+  clearTimeout(vuiTimer);
+  const hide = () => {
+    const b = $('#vbox'); if (!b) return;
+    const seek = $('#vseek');
+    if (seek && seek.dataset.drag) { vuiTimer = setTimeout(hide, 1500); return; }
+    b.classList.remove('ui');
+  };
+  if (videoEl && !videoEl.paused) vuiTimer = setTimeout(hide, 2800);
+}
 function updateVideoState() {
   const box = $('#vbox');
   if (!box || !videoEl) return;
@@ -1664,9 +1694,11 @@ function setupVideo(it, autoplay) {
     $('#vtime').textContent = fmt(videoEl.currentTime) + ' / ' + fmt(d);
   });
   videoEl.addEventListener('error', () => warn('Could not play the video. The browser may not support this format.'));
-  videoEl.addEventListener('click', toggleVideo);
+  videoEl.addEventListener('click', () => { if (TOUCH.matches) { const b = $('#vbox'); if (b.classList.contains('ui') && !videoEl.paused) { clearTimeout(vuiTimer); b.classList.remove('ui'); } else showVideoUI(); } else toggleVideo(); });
+  box.addEventListener('pointerdown', (e) => { if (TOUCH.matches && e.target.closest('.vbar,.vplay')) showVideoUI(); });
+  videoEl.addEventListener('play', showVideoUI);
   seek.addEventListener('pointerdown', () => { seek.dataset.drag = '1'; });
-  seek.addEventListener('pointerup', () => { delete seek.dataset.drag; });
+  ['pointerup', 'pointercancel', 'touchend'].forEach((ev) => seek.addEventListener(ev, () => { delete seek.dataset.drag; showVideoUI(); }));
   if (autoplay) { if (!audio.paused) audio.pause(); videoEl.play().catch(() => {}); }
 }
 function cleanupDetail() {
@@ -2471,7 +2503,7 @@ detailEl.addEventListener('click', (e) => {
     }
     case 'vplay': toggleVideo(); break;
     case 'vmute': S.vmuted = !S.vmuted; applyVideoVolume(); break;
-    case 'vfs': { const box = $('#vbox'); if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {}); break; }
+    case 'vfs': toggleVideoFullscreen(); break;
     case 'stamp': insertStamp(); break;
     case 'open-file': openFile(it); break;
     case 'copy-path': copyText(S.name + '/' + it.path).then((ok) => (ok ? 0 : warn('Could not copy'))); break;
@@ -3645,7 +3677,7 @@ function openUpload() {
 
 /* ---- phone gestures ---- */
 /* a long press works like a right click (iOS has no context menu event) */
-if (window.matchMedia('(hover:none)').matches) {
+if (window.matchMedia('(hover:none),(max-width:700px)').matches) {
   let t = 0, sx = 0, sy = 0, fired = false;
   document.addEventListener('touchstart', (e) => {
     clearTimeout(t); fired = false;
