@@ -108,7 +108,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .row .star.on{color:var(--text)}
 .empty-list{padding:56px 14px;color:var(--muted)}
 .empty-list.sm{padding:20px 10px}
-.grp-h{padding:18px 10px 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.grp-h{padding:18px 4px 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .list>.grp-h:first-child,.col-h+.grp-h{padding-top:6px}
 .grp-none{padding:6px 10px 0}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;align-items:start;width:100%}
@@ -180,7 +180,7 @@ input[type=range]::-moz-range-track{background:transparent}
 .d-head{display:flex;align-items:center;gap:14px}
 .chip{flex:0 0 auto;width:46px;height:46px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line2);border-radius:12px;color:var(--muted);font-size:17px}
 .d-title{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-.d-title .eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.d-title .eyebrow{font-size:12px;color:var(--muted)}
 .d-title h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.015em;line-height:1.25;word-break:break-word}
 .d-head .iconbtn{border-radius:10px;font-size:15px;color:var(--muted)}
 .d-head .iconbtn.on{color:var(--text)}
@@ -587,7 +587,7 @@ body.no-detail .detail{display:none}
 .p-pop{position:absolute;bottom:100%;left:50%;padding-bottom:10px;transform:translate(-50%,8px);opacity:0;visibility:hidden;z-index:40;transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}
 .p-vol:hover .p-pop{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
 .p-popbox{padding:8px 9px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);box-shadow:var(--shadow)}
-.p-popbox input[type=range]{display:block;writing-mode:vertical-lr;direction:rtl;width:4px;height:92px;flex:none;min-width:0;background:linear-gradient(to top,var(--text) var(--p,0%),var(--baroff) var(--p,0%))}
+.p-popbox input[type=range]{display:block;writing-mode:vertical-lr;direction:rtl;width:4px;height:76px;flex:none;min-width:0;background:linear-gradient(to top,var(--text) var(--p,0%),var(--baroff) var(--p,0%))}
 @media (hover:none){.p-pop{display:none}}
 
 /* sliding block (Drive fields) */
@@ -898,7 +898,7 @@ body.no-detail .detail{display:flex}
 .authleft #authGo,.authleft.up #authGo{margin-top:0}
 .auth-swap{display:block!important;text-align:center;gap:0!important;margin:2px 0 0;color:var(--muted)!important}
 .auth-swap button{display:inline;margin:0!important;font-weight:400;color:var(--text)!important}
-.ctx button i{line-height:1;height:16px;display:inline-flex;align-items:center;justify-content:center;transform:translateY(-.5px)}
+.ctx button i{line-height:1;height:16px;display:inline-flex;align-items:center;justify-content:center;transform:translateY(-1px)}
 
 /* round 22: centered head, left-aligned underline fields */
 .dlg-hint{font-size:13px;color:var(--muted);text-align:center;margin:-4px 0 0!important;line-height:1.5}
@@ -918,7 +918,6 @@ body.no-detail .detail{display:flex}
 .authleft #authGo,.authleft.up #authGo{margin-top:36px;height:48px;border-radius:999px}
 .authleft #authErr{margin:14px 0 -22px;text-align:center}
 .auth-swap{margin:20px 0 0!important;text-align:center}
-.ctx button i.fa-book{transform:translateY(-1.5px)}
 
 /* round 23: one question at a time */
 .dlg-box.authq{width:min(420px,calc(100% - 32px));padding:0;gap:0;min-height:372px;position:relative;text-align:left;background:transparent;border:0;box-shadow:none;overflow:visible;display:flex;flex-direction:column}
@@ -987,7 +986,7 @@ body.no-detail .detail{display:flex}
 .src .linkbtn{align-self:center;text-align:center}
 .src .fb-crumbs{justify-content:center}
 .src .dlg-drive p.auth-err{text-align:center}
-.ctx button i.fa-book{transform:translateY(-1px)}
+.ctx button i.fa-book{transform:translateY(-1.5px)}
 /* round 26: icons in the fields, Go Back in the middle, copyright line */
 .authq .aq-row.ic{grid-template-columns:auto 1fr auto;gap:14px}
 .authq .aq-row.ic>i{color:var(--muted);font-size:15px;width:18px;text-align:center}
@@ -1117,3 +1116,74 @@ body.no-detail .detail{display:flex}
   .vplay{width:68px;height:68px;margin:-34px 0 0 -34px;font-size:22px}
 }
 @media (max-width:700px){.vbar .vvol,.vbar [data-act=vmute]{display:none}}
+
+.ctx button.up,.ctx button.up:hover{background:var(--inv);color:var(--invtext);gap:18px;padding:9px 14px;white-space:nowrap}
+.ctx button.up i{color:var(--invtext);width:auto}
+.ctx button.up:hover{opacity:.88}
+.ctx.plain button.up{gap:11px}
+
+/* ===== Lucide icons ===== */
+i.lu{display:inline-flex;align-items:center;justify-content:center;width:1em;height:1em;font-style:normal;line-height:1;flex:0 0 auto}
+i.lu svg{width:1em;height:1em;display:block;overflow:visible}
+i.lu-play svg,i.lu-pause svg,i.lu-skip-back svg,i.lu-skip-forward svg{fill:currentColor}
+/* ===== tweaks ===== */
+.row.nolead .main-btn{padding-left:18px}
+.disc-h{padding:16px 10px 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tracks>.disc-h:first-child{padding-top:2px}
+.ctx button.up,.ctx.plain button.up{justify-content:center;text-align:center}
+.ctx.fit{min-width:0;width:max-content}
+.ctx.fit button{width:auto;white-space:nowrap;gap:10px;padding:9px 14px}
+.ctx.fit button i{width:auto}
+.eng .dlg-h{justify-content:center;text-align:center;padding:0 40px}
+.eng .dlg-h>div{width:100%}
+.eng .dlg-sub,.eng .eng-note{text-align:center}
+.eng-list .ghost{justify-content:center}
+.src .dlg-h{margin-top:0}
+.up .dlg-h{justify-content:center;text-align:center}
+.up .dlg-h>div{width:100%}
+.up .dlg-sub{text-align:center}
+.up-f .pick{justify-content:center}
+.disc-h,.tracks>.disc-h:first-child{padding-left:5px}
+
+/* Upload fields match the main search field; focus has no extra ring. */
+.up-f input:not([type="file"]),.up-f textarea{
+  border:1px solid var(--line2);border-radius:12px;background:transparent;
+  color:var(--text);outline:none;box-shadow:none;
+}
+.up-f input:not([type="file"]):hover,.up-f textarea:hover,
+.up-f input:not([type="file"]):focus,.up-f textarea:focus,
+.up-f input:not([type="file"]):focus-visible,.up-f textarea:focus-visible{
+  border-color:var(--line2);outline:none;box-shadow:none;
+}
+.up-f input:not([type="file"]){height:44px;padding:0 14px;font-size:14px;letter-spacing:0;text-transform:none}
+.up-prog p{display:none}
+
+.d-head-cover{width:46px;height:46px;flex:0 0 46px;object-fit:cover;border:1px solid var(--line2);border-radius:10px}
+
+/* ===== docs preview, edit window, single date line ===== */
+.row .lead-cover.doc-prev{display:flex;align-items:flex-start;justify-content:flex-start;box-sizing:border-box;width:44px;height:44px;padding:5px 4px;overflow:hidden;background:#fff;border-color:#d9d9d9;color:#555}
+.row .lead-cover.doc-prev>span{display:block;font-size:4px;line-height:5px;white-space:pre;overflow:hidden;text-align:left;user-select:none}
+.row .lead-cover.doc-prev.blank{align-items:center;justify-content:center;padding:0;font-size:16px}
+.facts{grid-template-columns:1fr}
+.fact{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.fact b{text-align:right;min-width:0}
+.ask.edit .dlg-box.src{width:min(640px,calc(100% - 32px))}
+.edit-ta{width:100%;min-height:320px;max-height:60vh;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:transparent;font-size:14px;line-height:1.55;color:var(--text);resize:vertical;text-align:left}
+
+/* round 2 */
+.ctx button{font-weight:500}
+.count{display:none}
+.facts{display:none}
+.edit-ta:focus,.edit-ta:focus-visible{outline:none;box-shadow:none;border-color:var(--line2)}
+.ask .dlg-box.src{gap:20px;text-align:center;align-items:stretch}
+.ask .src .dlg-h h3{font-size:26px;line-height:32px;font-weight:700;word-break:break-word}
+.ask .src .ask-btns{margin-top:10px}
+#pmute,#pmute i{font-size:16.5px}
+
+/* round 3: preloader without text (logo and bar sit in the middle), Notes fill the panel down to the bottom of the player */
+.loader-msg{display:none!important}
+.detail .notes{flex:1 0 auto;min-height:220px}
+.detail .notes textarea{flex:1 1 auto;resize:none;min-height:0}
+
+/* round 5 */
+.ctx button i.fa-pen-to-square{font-size:15px}

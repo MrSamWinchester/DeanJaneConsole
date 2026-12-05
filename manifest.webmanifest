@@ -1,6 +1,6 @@
 {
- "name": "Console",
- "short_name": "Console",
+ "name": "Jane Company Inc.",
+ "short_name": "Jane Company Inc.",
  "start_url": "./console.html",
  "display": "standalone",
  "background_color": "#ffffff",

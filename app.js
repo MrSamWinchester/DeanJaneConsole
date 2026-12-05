@@ -124,19 +124,15 @@ const TEXT = new Set(['txt', 'md', 'markdown', 'lrc']);
 const IMAGE = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif']);
 const SKIP_DIRS = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information']);
 
-const GROUPS = [{ id: 'music', label: 'Music' }, { id: 'novels', label: 'Novels' }];
+const GROUPS = [{ id: 'music', label: 'Music' }];
 const SECTIONS = [
   { id: 'home', label: 'Home', icon: 'fa-house' },
   { id: 'all', label: 'All', icon: 'fa-table-cells-large' },
-  { id: 'lyrics', group: 'music', label: 'Lyrics', icon: 'fa-feather-pointed' },
-  { id: 'demo', group: 'music', label: 'Demos', icon: 'fa-microphone' },
-  { id: 'disc', group: 'music', label: 'Discography', icon: 'fa-compact-disc' },
-  { id: 'docs', group: 'music', label: 'Docs', icon: 'fa-file' },
-  { id: 'video', group: 'music', label: 'Videos', icon: 'fa-film' },
-  { id: 'n_notes', group: 'novels', label: 'Notes', icon: 'fa-note-sticky' },
-  { id: 'n_bib', group: 'novels', label: 'Bibliography', icon: 'fa-book' },
-  { id: 'n_docs', group: 'novels', label: 'Docs', icon: 'fa-file' },
-  { id: 'n_video', group: 'novels', label: 'Videos', icon: 'fa-film' },
+  { id: 'lyrics', group: 'music', label: 'Lyrics', icon: 'fa-newspaper' },
+  { id: 'demo', group: 'music', label: 'Demos', icon: 'fa-podcast' },
+  { id: 'disc', group: 'music', label: 'Discography', icon: 'fa-brands fa-spotify' },
+  { id: 'docs', group: 'music', label: 'Docs', icon: 'fa-folder' },
+  { id: 'video', group: 'music', label: 'Videos', icon: 'fa-brands fa-youtube' },
   { id: 'other', label: 'Other', icon: 'fa-folder-open' }
 ];
 const SEC = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
@@ -144,7 +140,9 @@ const SEC = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
    Discography -> Unreleased Discography (folder "Unreleased Discography" inside Discography) */
 const SECRET = { demo: { label: 'Early Demos', rx: /^early[\s_-]*demos?$/i }, disc: { label: 'Unreleased Discography', rx: /^unreleased(?:[\s_-]*discography)?$/i }, lyrics: { label: 'Unreleased Lyrics', rx: /^unreleased(?:[\s_-]*lyrics?)?$/i } };
 const secLabel = (s) => (SECRET[s.id] && S.secret[s.id] ? SECRET[s.id].label : s.label);
-const groupHidden = (it) => { const g = SEC[it.section] && SEC[it.section].group; return !!g && S.hideGroups.includes(g); };
+/* folders of the old Novels menu are not shown anywhere */
+const NOVEL_SECS = new Set(['n_notes', 'n_bib', 'n_docs', 'n_video']);
+const groupHidden = (it) => NOVEL_SECS.has(it.section);
 /* what the whole console shows: no hidden files, no secret folders, no sections switched off in the Engineering menu */
 const visibleItem = (i) => !i.hidden && !i.secret && !groupHidden(i);
 function secretOf(it) {
@@ -153,12 +151,12 @@ function secretOf(it) {
   return (it.dir ? it.dir.split('/') : []).some((s) => k.rx.test(s)) ? it.section : '';
 }
 const GROUPED = new Set(['demo', 'lyrics', 'video']); /* lists split by album folder */
-const WIDE_SECS = new Set(['docs', 'n_docs', 'n_notes', 'n_bib']); /* these readers get a fixed-width panel */
+const WIDE_SECS = new Set(['docs']); /* these readers get a fixed-width panel */
 /* ===== Details panel widths in px (desktop) — change the numbers here =====
    Everything else (Home, Demos, Discography, Videos...) uses the default 410px,
    which lives in style.css in the .app rule: var(--detail-w,410px). */
 const HOME_DETAIL_MIN = 1700; /* the empty details panel is shown on Home only in windows at least this wide (px) */
-const DETAIL_W = { lyrics: 499, docs: 929, n_docs: 929, n_notes: 914, n_bib: 939 };
+const DETAIL_W = { lyrics: 499, docs: 929 };
 
 /* folder-name rules (Russian and English names both work) */
 const SEP = '(^|[^a-zа-яё0-9])';
@@ -182,8 +180,8 @@ const S = {
   vault: false, handle: null, saved: null, desk: null, deskG: null, name: '',
   base: [], items: [], albums: [], byUid: new Map(), byPath: new Map(), uid: 1,
   idx: { byAlbumTitle: new Map(), byTitle: new Map() },
-  section: 'home', query: '', sort: 'date',
-  secret: {}, memo: {}, hideGroups: [], visited: new Set(), dScroll: {}, dKey: '',
+  section: 'home', query: '', sort: 'date', groupFilter: null,
+  secret: {}, memo: {}, visited: new Set(), dScroll: {}, dKey: '',
   selected: null, now: null, queue: [], videoItem: null,
   meta: { favs: {}, notes: {}, dates: {}, history: [], last: '' },
   theme: lsGet('vault-theme-manual', '') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'),
@@ -199,9 +197,7 @@ function autoSection(it) {
     const di = segs.findIndex((s) => RX.docsRoot.test(s));
     if (di >= 0) {
       const sub = segs[di + 1] || '';
-      if (RX.docMusic.test(sub)) return 'docs';
-      if (RX.docNovels.test(sub)) return 'n_docs';
-      return 'other';
+      return 'docs';
     }
     if (segs.some((s) => RX.notes.test(s))) return 'n_notes';
     if (segs.some((s) => RX.bib.test(s))) return 'n_bib';
@@ -222,7 +218,27 @@ function autoSection(it) {
   return 'other';
 }
 
-/* "Lyrics / Album name / song.txt": the album is the folder right after the section folder */
+/* "Album / Disc I / song.mp3": a folder named Disc, Disk, CD or Диск with a number (1, 2 or I, II) inside the album folder */
+const DISC_DIR = /^(?:disc|disk|cd|диск)[\s_.-]*(\d{1,2}|[ivxlc]{1,6})$/i;
+function romanNum(s) {
+  const v = { i: 1, v: 5, x: 10, l: 50, c: 100 }; let n = 0;
+  for (let i = 0; i < s.length; i++) { const a = v[s[i]], b = v[s[i + 1]] || 0; n += a < b ? -a : a; }
+  return n;
+}
+function discFromName(s) {
+  const m = s && DISC_DIR.exec(s);
+  if (!m) return null;
+  const no = /^\d+$/.test(m[1]) ? parseInt(m[1], 10) : romanNum(m[1].toLowerCase());
+  return no > 0 ? { name: s, no } : null;
+}
+function discOf(t, album) {
+  const rest = t.dir && t.dir.startsWith(album.path + '/') ? t.dir.slice(album.path.length + 1).split('/')[0] : '';
+  const d = discFromName(rest);
+  return d || { name: '', no: undefined };
+}
+
+/* "Lyrics / Album name / song.txt": the album is the folder right after the section folder.
+   A folder Disc I / Disc II inside the album folder is the disc of the song (Lyrics, Demos and Videos). */
 function albumInfo(it) {
   const tries = it.section === 'lyrics' ? [RX.lyrics]
     : it.section === 'demo' ? [RX.demo]
@@ -234,10 +250,13 @@ function albumInfo(it) {
       let j = i + 1;
       if (it.section === 'lyrics' && segs[j] && SECRET.lyrics.rx.test(segs[j])) j++; /* Lyrics/Unreleased Lyrics/<album> */
       if (it.section === 'video' && segs[j] && RX.lyricvideo.test(segs[j])) j++; /* old layout Videos/Lyric Videos/<album> */
-      return j < segs.length ? { name: segs[j], dir: segs.slice(0, j + 1).join('/') } : { name: '', dir: '' };
+      if (j >= segs.length) return { name: '', dir: '', disc: null };
+      let disc = null;
+      for (let k = j + 1; k < segs.length && !disc; k++) disc = discFromName(segs[k]);
+      return { name: segs[j], dir: segs.slice(0, j + 1).join('/'), disc };
     }
   }
-  return { name: '', dir: '' };
+  return { name: '', dir: '', disc: null };
 }
 const albumNameOf = (it) => albumInfo(it).name;
 
@@ -277,7 +296,7 @@ function classifyAll() {
   S.base.forEach((it) => {
     it.hidden = false; it.album = null; it.order = null; it.link = null;
     it.section = autoSection(it);
-    const ai = albumInfo(it); it.albumName = ai.name; it.albumDir = ai.dir;
+    const ai = albumInfo(it); it.albumName = ai.name; it.albumDir = ai.dir; it.disc = ai.disc;
     it.lv = it.kind === 'video' && has(RX.lyricvideo, it.dir + '/' + it.name);
     it.secret = secretOf(it);
     it._hay = null;
@@ -303,6 +322,8 @@ function classifyAll() {
     }
   });
   albums.forEach((a) => {
+    a.tracks.forEach((t) => { const d = discOf(t, a); t.discDir = d.name; t.discNo = d.no; });
+    if (a.tracks.some((t) => t.discNo)) a.tracks.forEach((t) => { if (!t.discNo) t.discNo = 0; }); /* loose songs go first, with no caption */
     a.size = a.tracks.reduce((s, t) => s + t.size, 0);
     a.modified = Math.max(...a.tracks.map((t) => t.modified));
     const imgs = imagesByDir.get(a.path) || [];
@@ -311,7 +332,7 @@ function classifyAll() {
   S.albums = [...albums.values()];
   S.gcov = new Map(); /* the cover of an album folder inside Demos */
   S.base.forEach((it) => {
-    if (it.section !== 'demo' || !it.albumDir || S.gcov.has(it.albumDir)) return;
+    if ((it.section !== 'demo' && it.section !== 'lyrics') || !it.albumDir || S.gcov.has(it.albumDir)) return;
     const imgs = imagesByDir.get(it.albumDir) || [];
     const c = imgs.find((i) => /cover|обложк|folder|front|artwork|(^|[^a-z])art($|[^a-z])/i.test(i.name)) || imgs[0];
     if (c) S.gcov.set(it.albumDir, c);
@@ -327,7 +348,7 @@ const trackNoOf = (t) => (t.tag && t.tag.track != null ? t.tag.track : numFromNa
 
 function sortAlbumTracks(a) {
   a.tracks.sort((x, y) => {
-    const dx = (x.tag && x.tag.disc) || 1, dy = (y.tag && y.tag.disc) || 1;
+    const dx = x.discNo != null ? x.discNo : ((x.tag && x.tag.disc) || 1), dy = y.discNo != null ? y.discNo : ((y.tag && y.tag.disc) || 1);
     if (dx !== dy) return dx - dy;
     const nx = trackNoOf(x), ny = trackNoOf(y);
     if (nx != null && ny != null && nx !== ny) return nx - ny;
@@ -589,6 +610,17 @@ function filtered() {
     list = list.filter((i) => i.section === S.section);
   }
   if (q) list = list.filter((i) => haystack(i).includes(q));
+  if (S.groupFilter && S.groupFilter.section === S.section) {
+    if (S.section === 'docs') {
+      list = list.filter((it) => {
+        const segs = (it.dir || '').split('/').filter(Boolean);
+        const root = segs.findIndex((s) => RX.docsRoot.test(s));
+        return (root >= 0 ? (segs[root + 1] || '') : '') === S.groupFilter.name;
+      });
+    } else if (S.section === 'video') {
+      list = list.filter((it) => groupOf(it).album === S.groupFilter.name);
+    }
+  }
   return list;
 }
 function sortItems(list) {
@@ -606,19 +638,34 @@ const trackCmp = (a, b) => {
   return natural.compare(a.title, b.title);
 };
 /* groups = album folders; songs inside a group follow the discography track numbers */
+function groupOf(it) {
+  if (it.albumName) return { album: it.albumName, disc: it.disc || null };
+  if (it.section === 'video' && it.link) { /* a video named like a song: the album (and disc) of that song in the Discography */
+    const t = it.linkTrack;
+    return { album: it.link.title, disc: t && t.discDir ? { name: t.discDir, no: t.discNo } : null };
+  }
+  return { album: '', disc: null };
+}
 function groupItems(list) {
   const map = new Map();
-  list.forEach((it) => { const k = it.albumName || ''; if (!map.has(k)) map.set(k, []); map.get(k).push(it); });
+  list.forEach((it) => {
+    const g = groupOf(it), k = g.album ? g.album + '\u0000' + (g.disc ? g.disc.no : 0) : '';
+    if (!map.has(k)) map.set(k, { album: g.album, disc: g.disc, items: [] });
+    map.get(k).items.push(it);
+  });
   const named = [], none = [];
-  map.forEach((items, name) => {
-    if (!name) { none.push(...items); return; }
+  map.forEach((g) => {
+    const items = g.items;
+    if (!g.album) { none.push(...items); return; }
     items.sort(trackCmp);
     let ts = null;
     for (const it of items) if (it.link) { ts = dateTs(getDate(it.link)); break; }
     if (ts === null) ts = Math.max(...items.map((it) => dateTs(getDate(it))));
-    named.push({ name, items, ts, cover: S.gcov && items[0] && S.gcov.get(items[0].albumDir) });
+    const name = g.album + (g.disc ? ' (' + g.disc.name.toUpperCase() + ')' : '');
+    named.push({ name, album: g.album, discNo: g.disc ? g.disc.no : 0, items, ts, cover: S.gcov && items[0] && S.gcov.get(items[0].albumDir) });
   });
-  named.sort(S.sort === 'date' ? (a, b) => a.ts - b.ts || natural.compare(a.name, b.name) : (a, b) => natural.compare(a.name, b.name));
+  const byAlbum = (a, b) => natural.compare(a.album, b.album) || a.discNo - b.discNo;
+  named.sort(S.sort === 'date' ? (a, b) => a.ts - b.ts || byAlbum(a, b) : byAlbum);
   if (none.length) named.push({ name: '', items: sortItems(none) });
   return named;
 }
@@ -629,9 +676,26 @@ function groupByYear(list) {
     const y = fy || String(getDate(it) || '').slice(0, 4) || 'Unknown'; if (!map.has(y)) map.set(y, []); map.get(y).push(it); });
   return [...map.entries()].sort((a, b) => (S.sort === 'date' ? a[0].localeCompare(b[0]) : b[0].localeCompare(a[0]))).map(([name, items]) => ({ name, items: sortItems(items) }));
 }
+function docsGroups(list) {
+  const rootOf = (it) => {
+    const segs = (it.dir || '').split('/').filter(Boolean);
+    const i = segs.findIndex((s) => RX.docsRoot.test(s));
+    return i >= 0 ? (segs[i + 1] || '') : '';
+  };
+  const map = new Map();
+  list.forEach((it) => {
+    const folder = rootOf(it);
+    if (!map.has(folder)) map.set(folder, []);
+    map.get(folder).push(it);
+  });
+  return [...map.entries()]
+    .sort((a, b) => natural.compare(a[0] || 'Docs', b[0] || 'Docs'))
+    .map(([name, items]) => ({ name: (name || 'Docs').toUpperCase(), items: items.slice().sort((a, b) => natural.compare(a.title, b.title)) }));
+}
 function layout() {
   const list = filtered();
   if (S.section === 'demo' && S.secret.demo) return { groups: groupByYear(list) };
+  if (S.section === 'docs') return { groups: docsGroups(list) };
   if (GROUPED.has(S.section)) return { groups: groupItems(list) };
   return { groups: [{ name: '', items: sortItems(list) }] };
 }
@@ -645,7 +709,7 @@ function kindLabel(it) {
   if (it.album) return 'Track';
   if (it.section === 'video' && it.lv) return 'Lyric Video';
   const audioish = it.kind === 'audio' ? 'Track' : 'File';
-  const m = { demo: 'Demo', lyrics: 'Lyrics', disc: audioish, video: 'Video', docs: 'Document', n_notes: 'Note', n_bib: 'Novel', n_video: 'Video', n_docs: 'Document', other: audioish };
+  const m = { demo: 'Demo', lyrics: 'Lyrics', disc: audioish, video: 'Video', docs: 'Document', other: audioish };
   return m[it.section] || 'File';
 }
 const iconOf = (it) => (SEC[it.section] || SEC.other).icon;
@@ -706,7 +770,7 @@ class DeskFile {
   }
 }
 async function openDesk(dir) {
-  S.handle = null; S.drive = null; S.source = 'local'; S.desk = { path: dir };
+  S.handle = null; S.drive = null; S.source = 'local'; S.desk = { path: dir }; GD.dead = false; hideReconnect();
   setScanning(true, 'Reading folder…');
   try {
     const info = await DESK.info();
@@ -750,7 +814,7 @@ async function pickLocal() {
 
 async function openHandle(h) {
   S.handle = h; S.desk = null;
-  S.source = 'local'; S.drive = null;
+  S.source = 'local'; S.drive = null; GD.dead = false; hideReconnect();
   lsSet(srcKey(), '{"type":"local"}');
   setScanning(true, 'Reading folder…');
   try {
@@ -1083,7 +1147,7 @@ async function loadAllText() {
   let idx = 0;
   const worker = async () => { while (idx < list.length) { const it = list[idx++]; await ensureText(it); } };
   await Promise.all([worker(), worker(), worker()]);
-  if (S.query) renderList(); else scheduleHome();
+  if (S.query || S.section === 'docs') renderList(); else scheduleHome();
 }
 
 /* ================= rendering: nav / head / list ================= */
@@ -1093,18 +1157,18 @@ function renderNav() {
   const total = S.items.filter(visibleItem).length;
   Object.keys(SECRET).forEach((k) => { if (S.secret[k]) counts[k] = S.items.filter((i) => !i.hidden && !groupHidden(i) && i.section === k && i.secret === k).length; });
   const num = (id) => (id === 'all' ? total : (counts[id] || 0));
-  const btn = (s) => `<button data-sec="${s.id}" class="${S.section === s.id ? 'on' : ''}"><i class="fa-solid ${s.icon}"></i><span>${s.label}</span><span class="n">${S.vault ? num(s.id) : ''}</span></button>`;
+  const btn = (s) => `<button data-sec="${s.id}" class="${S.section === s.id ? 'on' : ''}"><i class="${s.icon.startsWith('fa-brands ') ? s.icon : 'fa-solid ' + s.icon}"></i><span>${s.label}</span><span class="n">${S.vault ? num(s.id) : ''}</span></button>`;
   let html = '';
   if (SHOW_ALL_IN_MENU) html += btn(SEC.all);
-  GROUPS.filter((g) => !S.hideGroups.includes(g.id)).forEach((g) => {
-    html += `<div class="nav-h">${g.label}</div>`;
+  GROUPS.forEach((g) => {
+    if (g.id !== 'music') html += `<div class="nav-h">${g.label}</div>`;
     SECTIONS.filter((s) => s.group === g.id && !s.hiddenNav).forEach((s) => { html += btn(s); });
   });
   $('#nav').innerHTML = html;
   /* the phone's bottom bar: Home and the sections, with the same icons */
   const tab = (id, icon, label, brand) => `<button data-sec="${id}" class="${S.section === id ? 'on' : ''}" aria-label="${label}"><i class="${brand ? 'fa-brands' : 'fa-solid'} ${icon}"></i><span>${label}</span></button>`;
   let tb = tab('home', 'fa-pied-piper', 'Home', true);
-  GROUPS.filter((g) => !S.hideGroups.includes(g.id)).forEach((g) => { SECTIONS.filter((s2) => s2.group === g.id && !s2.hiddenNav).forEach((s2) => { tb += tab(s2.id, s2.icon, s2.label); }); });
+  GROUPS.forEach((g) => { SECTIONS.filter((s2) => s2.group === g.id && !s2.hiddenNav).forEach((s2) => { tb += tab(s2.id, s2.icon, s2.label); }); });
   $('#tabbar').innerHTML = tb;
 }
 
@@ -1114,7 +1178,6 @@ function renderHead() {
   const home = S.section === 'home' && !searching;
   $('#title').textContent = searching ? 'Search' : secLabel(s);
   $('#sort').hidden = home;
-  $('#upload').hidden = !(S.vault && UP_SECS.has(S.section) && upCanWrite());
   applyDetailWidth();
   $$('#sort button').forEach((b) => b.classList.toggle('on', b.dataset.sort === S.sort));
 }
@@ -1125,30 +1188,38 @@ function welcomeHtml() {
   return `<div class="welcome">
     <div class="w-ico"><i class="fa-solid fa-folder-open"></i></div>
     <h2>Open Your Folder</h2>
-    <p>Open a folder from this computer or from Google Drive. Files are only read, never changed or uploaded.</p>
+    <p>Open a folder from this computer or from Google Drive. Your files stay in your folder or on your Drive</p>
     <div class="btns"><button class="primary" data-act="open"><i class="fa-solid fa-folder-open"></i>Choose Folder</button>${cont}</div>
-    <p class="hint">${savedName ? 'Click anywhere to reopen your last folder. ' : ''}Your files can come from this computer or from Google Drive.</p>
+    <p class="hint">${savedName ? 'Click anywhere to reopen your last folder. ' : ''}Your files can come from this computer or from Google Drive</p>
   </div>`;
 }
 
+/* a tiny picture of the first lines of a document; documents that cannot be read as text get a page icon */
+function docPreviewHtml(it) {
+  const t = it.kind === 'text' && !it.big && it.text ? it.text.replace(/\r/g, '').split('\n').map((l) => l.replace(/^\s*(#{1,6}|[-*>]+)\s*/, '').trim()).filter(Boolean).slice(0, 14).map((l) => l.slice(0, 40)).join('\n') : '';
+  return t ? `<span class="lead-cover doc-prev"><span>${esc(t)}</span></span>` : `<span class="lead-cover doc-prev blank"><i class="fa-regular fa-file-lines"></i></span>`;
+}
 function rowHtml(it) {
   const playable = isPlayable(it);
   const fav = !!S.meta.favs[it.path];
-  let sub = it.section === 'n_bib' ? monthYear(getDate(it)) : kindLabel(it);
+  let sub = kindLabel(it);
   const bpm = it.kind === 'audio' ? bpmOf(it) : '';
   if (bpm) sub += ' · ' + bpm + ' BPM';
-  const cov = it.kind === 'album' && it.cover ? coverUrl(it.cover) : (it.thumb || '');
+  const gc = (it.section === 'demo' || it.section === 'lyrics') && it.albumDir && S.gcov && S.gcov.get(it.albumDir);
+  const lc = it.section === 'lyrics' && it.link && it.link.cover;
+  const cov = it.kind === 'album' && it.cover ? coverUrl(it.cover) : (gc ? coverUrl(gc) : (lc ? coverUrl(lc) : (it.thumb || '')));
+  const docPrev = it.section === 'docs' && !cov; /* documents: a square preview of the text, the size of a cover */
   const right = it.kind === 'album' ? it.tracks.length + ' Songs' : durText(it);
   return `<div class="row" data-uid="${it.uid}">
-    <div class="lead ${cov ? 'cv' : ''}">
-      ${cov ? `<img class="lead-cover" alt="" decoding="sync" src="${cov}">` : `<span class="ico ${playable ? 'has' : ''}"><i class="fa-solid ${iconOf(it)}"></i></span>`}
+    ${`<div class="lead ${cov || docPrev ? 'cv' : ''}">
+      ${docPrev ? docPreviewHtml(it) : cov ? `<img class="lead-cover" alt="" decoding="sync" src="${cov}">` : `<span class="ico ${playable ? 'has' : ''}"><i class="fa-solid ${iconOf(it)}"></i></span>`}
       ${playable ? '<button class="rowplay" data-act="play" aria-label="Play"><i class="fa-solid fa-play"></i></button>' : ''}
-    </div>
+    </div>`}
     <button class="main-btn" data-act="select"><span class="t"><b>${esc(it.title)}</b><small>${esc(sub)}</small></span><span class="dur">${esc(right)}</span></button>
     <button class="star ${fav ? 'on' : ''}" data-act="fav" aria-label="Favorite"><i class="${fav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>
   </div>`;
 }
-const groupsHtml = (groups) => groups.map((g) => (g.name ? `<div class="grp-h${g.cover ? ' has-cv' : ''}">${g.cover ? `<img alt="" decoding="sync" src="${coverUrl(g.cover)}">` : ''}<span>${esc(g.name)}</span></div>` : '<div class="grp-none"></div>') + g.items.map(rowHtml).join('')).join('');
+const groupsHtml = (groups) => groups.map((g) => (g.name ? `<div class="grp-h"><span>${esc(g.name)}</span></div>` : '<div class="grp-none"></div>') + g.items.map(rowHtml).join('')).join('');
 
 /* ---- home screen ---- */
 let homeTimer;
@@ -1296,6 +1367,7 @@ const skey = () => S.section + ':' + (S.secret[S.section] || '');
 function go(sec, keepQuery, secretOk, fresh) {
   if (S.vault && !S.query.trim()) { (S.scrollMemo = S.scrollMemo || {})[skey()] = $('#list').scrollTop; }
   S.section = sec;
+  S.groupFilter = null;
   setMenuOpen(false);
   if (!secretOk) S.secret = {}; /* the second variants (Early Demos, Unreleased Discography) open only from the context menu */
   S.selected = null;
@@ -1375,15 +1447,17 @@ let audioUrl = null;
 let pendingSeek = null;
 let seeking = false;
 
+/* the slider has 20 steps; the loudness follows a curve, so each step is easy to hear */
+const VOL_STEPS = 20, VOL_STEP = 100 / VOL_STEPS;
 function applyVolume() {
-  audio.volume = S.muted ? 0 : S.vol / 100;
+  audio.volume = S.muted ? 0 : Math.pow(S.vol / 100, 2);
 }
 function applyVideoVolume() {
   if (videoEl) videoEl.volume = S.vmuted ? 0 : S.vvol / 100;
   const v = $('#vvol');
   if (v) { v.value = S.vvol; setFill(v); }
   const ic = $('#vbox [data-act="vmute"] i');
-  if (ic) ic.className = 'fa-solid ' + (S.vmuted || S.vvol === 0 ? 'fa-volume-xmark' : S.vvol < 40 ? 'fa-volume-low' : 'fa-volume-high');
+  if (ic) ic.className = 'lu ' + (S.vmuted || S.vvol === 0 ? 'lu-volume-x' : S.vvol < 40 ? 'lu-volume-1' : 'lu-volume-2');
 }
 
 function playAudioItem(it, queue, startAt) {
@@ -1420,7 +1494,7 @@ function onPlayState() {
   const btn = $('#pplay');
   btn.classList.toggle('playing', playing);
   btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-  $('i', btn).className = 'fa-solid ' + (playing ? 'fa-pause' : 'fa-play');
+  $('i', btn).className = 'lu ' + (playing ? 'lu-pause' : 'lu-play');
   refreshRowStates();
   updateDetailPlayState();
 }
@@ -1466,11 +1540,11 @@ function renderPlayer() {
   $('#pprev').disabled = qi <= 0;
   $('#pnext').disabled = qi < 0 || qi >= S.queue.length - 1;
   const cov = $('#pcover');
-  const cover = it.album && it.album.cover;
+  const cover = (it.album && it.album.cover) || (it.section === 'demo' && it.albumDir && S.gcov && S.gcov.get(it.albumDir)) || null;
   if (cover) cov.innerHTML = `<img alt="" decoding="sync" src="${coverUrl(cover)}">`;
-  else cov.innerHTML = `<i class="fa-solid ${it.album ? 'fa-compact-disc' : iconOf(it)}"></i>`;
+  else cov.innerHTML = `<i class="lu ${it.album ? 'lu-disc-3' : ({ 'fa-microphone': 'lu-mic', 'fa-film': 'lu-film', 'fa-file': 'lu-file' }[iconOf(it)] || 'lu-music')}"></i>`;
   updateTimeUI();
-  const vol = $('#pvol'); vol.value = S.vol; setFill(vol);
+  const vol = $('#pvol'); vol.value = S.vol / VOL_STEP; setFill(vol);
   fitPlayer();
 }
 /* the time line gets everything that is left; parts of the player drop out one by one only when it would get shorter than SEEK_MIN */
@@ -1663,7 +1737,7 @@ function updateVideoState() {
   if (!box || !videoEl) return;
   const playing = !videoEl.paused;
   box.classList.toggle('playing', playing);
-  $('.vplay i', box).className = 'fa-solid ' + (playing ? 'fa-pause' : 'fa-play');
+  $('.vplay i', box).className = 'lu ' + (playing ? 'lu-pause' : 'lu-play');
   refreshRowStates();
 }
 function setupVideo(it, autoplay) {
@@ -1759,9 +1833,21 @@ async function fillReader(it) {
   if (it.big) { r2.innerHTML = '<p class="muted">This file is too large to preview. Use the button below to open it.</p>'; return; }
   if (!t.trim()) { r2.innerHTML = '<p class="muted">The file is empty.</p>'; return; }
   r2.setAttribute('lang', /[Ѐ-ӿ]/.test(t) ? 'ru' : 'en'); /* lets the browser hyphenate justified text */
-  if (it.section === 'lyrics') r2.innerHTML = lyricsHtml(t);
-  else if (it.ext === 'md' || it.ext === 'markdown') r2.innerHTML = mdHtml(t);
-  else r2.innerHTML = '<div class="plain">' + esc(t) + '</div>';
+  if (it.section === 'lyrics') {
+    r2.innerHTML = lyricsHtml(t);
+    r2.dataset.copyText = t.replace(/\\r/g, '').split(/\\n\\s*\\n/).filter((b) => b.trim()).map((block) => {
+      const lines = block.split('\\n');
+      const m = lines[0].match(/^\\s*\\[(.+?)\\]\\s*$/);
+      return (m ? '[' + m[1].trim() + ']\\n\\n' + lines.slice(1).join('\\n').trim() : block.trim());
+    }).join('\\n\\n');
+  } else if (it.ext === 'md' || it.ext === 'markdown') {
+    r2.innerHTML = mdHtml(t);
+    r2.dataset.copyText = t;
+  } else {
+    r2.innerHTML = '<div class="plain">' + esc(t) + '</div>';
+    r2.dataset.copyText = t;
+  }
+  if (it.section === 'docs' && (it.ext === 'md' || it.ext === 'markdown')) r2.dataset.copyText = r2.innerText;
   updateBinds();
   restoreDetailScroll(it); /* the text arrives after the panel: put the reader back where it was */
 }
@@ -1821,39 +1907,9 @@ async function preloadCovers() {
   await Promise.all(Array.from({ length: 8 }, worker));
 }
 
+/* the details panel shows no table of size / type / format; only the date stays, because it can be edited and the lists are sorted by it */
 function factsFor(it) {
-  const f = [];
-  const F = (k, v, bind, edit) => f.push({ k, v, bind, edit });
-  const dateFact = () => (isDateEditable(it) ? F('Date', dateLabel(getDate(it)), null, true) : F('Modified', dateLabel(isoDay(it.modified))));
-  if (it.kind === 'album') {
-    F('Tracks', String(it.tracks.length));
-    F('Duration', '', 'dur');
-    F('Format', [...new Set(it.tracks.map((t) => t.ext.toUpperCase()))].join(', '));
-    dateFact();
-  } else if (it.kind === 'audio') {
-    F('Format', it.ext.toUpperCase());
-    F('Duration', '', 'dur');
-    const bpm = bpmOf(it);
-    if (bpm) F('Tempo', bpm + ' BPM');
-    F('Size', fmtSize(it.size));
-    dateFact();
-  } else if (it.kind === 'video') {
-    F('Format', it.ext.toUpperCase());
-    F('Resolution', '', 'res');
-    F('Duration', '', 'dur');
-    dateFact();
-  } else if (it.kind === 'text') {
-    F('Format', it.ext.toUpperCase());
-    F('Words', '', 'words');
-    F('Size', fmtSize(it.size));
-    dateFact();
-  } else {
-    F('Format', (it.ext || '—').toUpperCase());
-    F('Size', fmtSize(it.size));
-    dateFact();
-  }
-  let html = f.map((x) => `<div class="fact"><span>${x.k}</span><b ${x.bind ? `data-bind="${x.bind}"` : ''} ${x.edit ? 'data-edit="date"' : ''}>${esc(x.v)}</b></div>`).join('');
-  return html;
+  return `<div class="fact"><span>Date</span><b data-edit="date">${esc(dateLabel(getDate(it)))}</b></div>`;
 }
 function refreshFacts() {
   const it = S.selected;
@@ -1891,7 +1947,13 @@ function mediaHtml(it) {
     const cover = it.cover
       ? `<img alt="" decoding="sync" src="${coverUrl(it.cover)}">`
       : '<svg viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="0.8" aria-hidden="true" style="color:var(--muted)"><circle cx="100" cy="100" r="92"/><circle cx="100" cy="100" r="76"/><circle cx="100" cy="100" r="60"/><circle cx="100" cy="100" r="44"/><circle cx="100" cy="100" r="12"/></svg>';
-    const tracks = it.tracks.map((t, i) => `<button class="track" data-act="play-track" data-uid="${t.uid}" aria-label="Play ${esc(t.title)}"><span class="n"><span class="num">${String(i + 1).padStart(2, '0')}</span><i class="fa-solid fa-play tp"></i></span><span class="tn">${esc(t.title)}</span><span class="td" data-tdur="${t.uid}">${esc(durText(t))}</span></button>`).join('');
+    const trackBtn = (t, i) => `<button class="track" data-act="play-track" data-uid="${t.uid}" aria-label="Play ${esc(t.title)}"><span class="n"><span class="num">${String(i + 1).padStart(2, '0')}</span><i class="fa-solid fa-play tp"></i></span><span class="tn">${esc(t.title)}</span><span class="td" data-tdur="${t.uid}">${esc(durText(t))}</span></button>`;
+    let tracks = '', last = null, k = 0;
+    it.tracks.forEach((t) => {
+      const dn = t.discDir || '';
+      if (dn !== last) { last = dn; k = 0; if (dn) tracks += `<div class="disc-h">${esc(dn)}</div>`; } /* numbering starts again on every disc */
+      tracks += trackBtn(t, k++);
+    });
     return `<div class="cover">${cover}</div>
       <div class="tracks">${tracks}</div>`;
   }
@@ -1900,13 +1962,13 @@ function mediaHtml(it) {
     const ar = it.vw ? `${it.vw} / ${it.vh}` : (tall ? '9 / 16' : '16 / 9');
     return `<div class="video ${tall ? 'tall' : ''}" id="vbox" style="aspect-ratio:${ar}">
       <video id="vid" playsinline preload="metadata"></video>
-      <button class="vplay" data-act="vplay" aria-label="Play"><i class="fa-solid fa-play"></i></button>
+      <button class="vplay" data-act="vplay" aria-label="Play"><i class="lu lu-play"></i></button>
       <div class="vbar">
         <input type="range" id="vseek" min="0" max="1000" step="1" value="0" aria-label="Seek video">
         <span id="vtime">0:00</span>
-        <button data-act="vmute" aria-label="Mute"><i class="fa-solid fa-volume-high"></i></button>
+        <button data-act="vmute" aria-label="Mute"><i class="lu lu-volume-2"></i></button>
         <input type="range" class="vvol" id="vvol" min="0" max="100" step="1" value="70" aria-label="Volume">
-        <button data-act="vfs" aria-label="Fullscreen"><i class="fa-solid fa-expand"></i></button>
+        <button data-act="vfs" aria-label="Fullscreen"><i class="lu lu-maximize"></i></button>
       </div>
     </div>`;
   }
@@ -1936,32 +1998,24 @@ function renderDetail(opts) {
   if (!it) setDetailOpen(false);
   applyDetailWidth();
   if (!S.vault) { el.innerHTML = '<div class="d-empty"><i class="fa-solid fa-circle-info"></i><div>Select an Item to View Details</div></div>'; return; }
-  if (!it) { el.innerHTML = '<div class="d-empty"><i class="fa-regular fa-hand-pointer"></i><div>Select an Item to View Details</div></div>'; return; }
+  if (!it) { el.innerHTML = '<div class="d-empty"><i class="fa-solid fa-hand-point-up"></i><div>Select an Item to View Details</div></div>'; return; }
   const fav = !!S.meta.favs[it.path];
-  const hasNotes = it.kind === 'audio' || it.kind === 'album' || it.kind === 'video';
-  const canOpen = it.kind !== 'album';
-  const viewable = ['audio', 'video', 'text', 'pdf'].includes(it.kind);
-  const openIcon = viewable ? 'fa-arrow-up-right-from-square' : 'fa-download';
-  const openTitle = viewable ? 'Open file' : 'Download copy';
-  const fullPath = esc(S.name + '/' + it.path);
+  const detailAlbumCover = (it.section === 'lyrics' || it.section === 'demo')
+    ? ((it.albumDir && S.gcov && S.gcov.get(it.albumDir)) || (it.section === 'lyrics' && it.link && it.link.cover) || null)
+    : null;
+  const detailCoverSrc = detailAlbumCover ? coverUrl(detailAlbumCover) : (it.kind === 'album' && it.cover ? coverUrl(it.cover) : (it.section === 'video' ? (it.thumb || '') : ''));
+  const detailCoverHtml = detailCoverSrc
+    ? `<img class="d-head-cover" alt="" decoding="sync" src="${detailCoverSrc}">`
+    : '';
   el.innerHTML = `
     <div class="d-head">
-      <div class="chip"><i class="fa-solid ${it.kind === 'album' ? 'fa-compact-disc' : iconOf(it)}"></i></div>
+      ${detailCoverHtml}
       <div class="d-title"><div class="eyebrow">${esc(kindLabel(it))}</div><h2>${esc(it.title)}</h2></div>
       <button class="iconbtn ${fav ? 'on' : ''}" data-act="fav-sel" aria-label="Favorite"><i class="${fav ? 'fa-solid' : 'fa-regular'} fa-star"></i></button>
       <button class="iconbtn drawer-close" data-act="close-detail" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>
     ${mediaHtml(it)}
-    <div class="facts">${factsFor(it)}</div>
-    ${hasNotes ? `<div class="notes">
-      <div class="notes-h"><div class="eyebrow-s">Notes</div><button class="stamp" data-act="stamp"><i class="fa-regular fa-clock"></i>Timestamp</button></div>
-      <textarea id="notes" placeholder="What works, what doesn't, what to redo…">${esc(S.meta.notes[it.path] || '')}</textarea>
-    </div>` : ''}
-    <div class="path" title="${fullPath}">
-      <span>${fullPath}</span>
-      ${canOpen ? `<button class="iconbtn sm" data-act="open-file" aria-label="${openTitle}" title="${openTitle}"><i class="fa-solid ${openIcon}"></i></button>` : ''}
-      <button class="iconbtn sm" data-act="copy-path" aria-label="Copy path" title="Copy path"><i class="fa-regular fa-copy"></i></button>
-    </div>`;
+`;
   updateBinds();
   if (it.kind === 'audio') { ensurePeaks(it); requestAnimationFrame(drawWave); }
   if (it.kind === 'video') setupVideo(it, opts.autoplay);
@@ -2122,16 +2176,18 @@ $('#homeBtn').addEventListener('click', () => go('home'));
 /* right click on the logo opens the engineering menu */
 $('#homeBtn').addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  openCtx(e.clientX, e.clientY, [{ label: 'Engineering', icon: 'fa-screwdriver-wrench', run: openEngDialog }]);
+  openCtx(e.clientX, e.clientY, [{ label: 'Engineering', icon: 'fa-screwdriver-wrench', run: openEngDialog }], true);
 });
 /* ================= context menu (follows the theme) ================= */
 function closeCtx() { const c = $('#ctx'); if (c) c.remove(); }
-function openCtx(x, y, rows) {
+function openCtx(x, y, rows, fit) {
   closeCtx();
   const m = document.createElement('div');
   m.id = 'ctx'; m.className = 'ctx'; m.setAttribute('role', 'menu');
-  m.classList.toggle('plain', !rows.some((r) => r.icon));
-  m.innerHTML = rows.map((r, i) => `<button type="button" role="menuitem" data-i="${i}" class="${r.on ? 'on' : ''}${r.danger ? ' danger' : ''}">${r.icon ? `<i class="fa-solid ${r.icon}"></i>` : ''}<span>${esc(r.label)}</span></button>`).join('');
+  m.classList.toggle('plain', !rows.some((r) => r.icon && !r.up));
+  m.classList.toggle('only-up', rows.every((r) => r.up));
+  m.classList.toggle('fit', !!fit);
+  m.innerHTML = rows.map((r, i) => `<button type="button" role="menuitem" data-i="${i}" class="${r.on ? 'on' : ''}${r.danger ? ' danger' : ''}${r.up ? ' up' : ''}">${r.icon ? `<i class="fa-solid ${r.icon}"></i>` : ''}<span>${esc(r.label)}</span></button>`).join('');
   document.body.appendChild(m);
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
@@ -2148,16 +2204,49 @@ function toggleSecret(sec) {
   if (S.selected) S.selected = null;
   if (S.section === sec) { restoreSel(); renderDetail(); renderNav(); renderHead(); renderList(); $('#list').scrollTop = 0; runSwap(); } else go(sec, false, true);
 }
+/* the folders inside Docs and the video albums (the shorter the name, the higher), shown by a right click on Docs / Videos in the menu */
+function groupNames(sec) {
+  const set = new Set();
+  if (sec === 'docs') {
+    S.items.filter((it) => it.section === 'docs' && visibleItem(it)).forEach((it) => {
+      const segs = (it.dir || '').split('/').filter(Boolean);
+      const root = segs.findIndex((s) => RX.docsRoot.test(s));
+      if (root >= 0 && segs[root + 1]) set.add(segs[root + 1]);
+    });
+  } else {
+    S.items.filter((it) => it.section === 'video' && visibleItem(it)).forEach((it) => { const a = groupOf(it).album; if (a) set.add(a); });
+  }
+  return [...set].sort((a, b) => a.length - b.length || natural.compare(a, b));
+}
+function openGroup(sec, name) {
+  go(sec);
+  S.groupFilter = { section: sec, name };
+  if (S.selected && !visible().includes(S.selected)) { S.selected = null; memoSel(null); renderDetail(); }
+  renderHead(); renderList(); markSelectedRow();
+  $('#list').scrollTop = 0;
+}
 ['#nav', '#tabbar'].forEach((q) => $(q).addEventListener('contextmenu', (e) => {
   const b = e.target.closest('button[data-sec]');
-  if (!b || !SECRET[b.dataset.sec] || !S.vault) return;
-  e.preventDefault();
-  const sec = b.dataset.sec, on = !!S.secret[sec];
+  if (!b || !S.vault) return;
+  const sec = b.dataset.sec, canUp = UP_SECS.has(sec) && upCanWrite();
+  const grouped = sec === 'docs' || sec === 'video';
+  if (!SECRET[sec] && !canUp && !grouped) return;
+  const on = !!S.secret[sec];
   const pick = (want) => () => { if (want) { if (on && S.section === sec) return; S.secret[sec] = false; toggleSecret(sec); } else go(sec, true); };
-  openCtx(e.clientX, e.clientY, [
-    { label: SEC[sec].label, on: !on, run: pick(false) },
-    { label: SECRET[sec].label, on: on, run: pick(true) }
-  ]);
+  let rows = [];
+  if (grouped) {
+    const cur = S.groupFilter && S.groupFilter.section === sec ? S.groupFilter.name : null;
+    rows = groupNames(sec).map((name) => ({ label: name, on: cur === name, run: () => openGroup(sec, name) }));
+  } else if (SECRET[sec]) {
+    rows = [
+      { label: SEC[sec].label, on: !on, run: pick(false) },
+      { label: SECRET[sec].label, on: on, run: pick(true) }
+    ];
+  }
+  if (canUp) rows.push({ label: 'Upload ' + UP_MENU[sec], icon: 'fa-cloud', up: true, run: () => openUpload(sec) });
+  if (!rows.length) return;
+  e.preventDefault();
+  openCtx(e.clientX, e.clientY, rows);
 }));
 
 /* ================= file actions: rename, show in folder / open in browser, delete ================= */
@@ -2171,7 +2260,7 @@ function askDialog({ title, sub, value, ok, danger, input }) {
     closeDialog();
     const d = document.createElement('div');
     d.className = 'dlg ask'; d.id = 'dlg';
-    d.innerHTML = `<div class="dlg-box" role="dialog" aria-label="${esc(title)}">
+    d.innerHTML = `<div class="dlg-box src" role="dialog" aria-label="${esc(title)}">
       <div class="dlg-h"><div><h3>${esc(title)}</h3>${sub ? `<p class="dlg-sub">${esc(sub)}</p>` : ''}</div></div>
       ${input ? `<form class="dlg-drive" id="askF"><input id="askI" type="text" value="${esc(value || '')}" spellcheck="false" autocomplete="off" maxlength="200"></form>` : ''}
       <div class="ask-btns"><button type="button" class="ghost" data-a="no">Cancel</button><button type="button" class="primary${danger ? ' danger' : ''}" data-a="ok">${esc(ok || 'OK')}</button></div>
@@ -2191,15 +2280,15 @@ async function gdWriteReady() {
   if (DESK) {
     const st = await DESK.google.status();
     if (st && st.write) return true;
-    const yes = await askDialog({ title: 'Allow Changes on Google Drive?', sub: 'To rename or delete files, Google will ask once for full access to your Drive.', ok: 'Allow' });
+    const yes = await askDialog({ title: 'Allow Changes on Google Drive?', sub: 'To rename or delete files, Google will ask once for full access to your Drive', ok: 'Allow' });
     if (!yes) return false;
     await DESK.google.upgrade();
     GD.token = null; GD.exp = 0;
     try { await gdToken(true); } catch (e) { warn(e.message || 'Could not get access'); return false; }
     return true;
   }
-  if (lsGet('console-gd-write', '') === '1' && GD.wrote) return true;
-  const yes = await askDialog({ title: 'Allow Changes on Google Drive?', sub: 'To rename or delete files, Google will ask once for full access to your Drive.', ok: 'Allow' });
+  if (GD.wrote || lsGet('console-gd-write', '') === '1') return true; /* new sign-ins already carry full access */
+  const yes = await askDialog({ title: 'Allow Changes on Google Drive?', sub: 'To rename or delete files, Google will ask once for full access to your Drive', ok: 'Allow' });
   if (!yes) return false;
   lsSet('console-gd-write', '1');
   GD.token = null; GD.exp = 0; GD.consent = true;
@@ -2231,7 +2320,7 @@ async function fileRename(it) {
   const dot = isAlbum ? -1 : name.lastIndexOf('.');
   const ext = dot > 0 ? name.slice(dot) : '';
   const base = dot > 0 ? name.slice(0, dot) : name;
-  const v = await askDialog({ title: isAlbum ? 'Rename Album' : 'Rename', sub: isAlbum ? 'The folder of the album gets this name.' : (ext ? 'The extension ' + ext + ' stays.' : ''), value: base, ok: 'Rename', input: true });
+  const v = await askDialog({ title: isAlbum ? 'Rename Album' : 'Rename', sub: isAlbum ? 'The folder of the album gets this name.' : (ext ? 'The extension ' + ext + ' stays' : ''), value: base, ok: 'Rename', input: true });
   if (v === null) return;
   const nn = String(v).trim();
   if (!nn || FILE_ILLEGAL.test(nn) || /[. ]$/.test(nn)) { warn('That name cannot be used'); return; }
@@ -2270,25 +2359,85 @@ async function fileRename(it) {
   } catch (e) { warn(e.status === 403 ? 'Google Drive did not allow the change' : (e.message || 'Could not rename')); }
 }
 async function fileDelete(it) {
+  const isAlbum = it.kind === 'album';
   const drv = !(DESK && S.desk);
-  const yes = await askDialog({ title: 'Delete "' + it.file.name + '"?', sub: drv ? 'It moves to the Trash of your Google Drive.' : 'It moves to the Recycle Bin.', ok: 'Delete', danger: true });
+  const yes = await askDialog({
+    title: 'Delete "' + (isAlbum ? it.title : it.file.name) + '"?',
+    sub: (isAlbum ? 'The album folder with all its files moves to ' : 'It moves to ') + (drv ? 'the Trash of your Google Drive' : 'the Recycle Bin'),
+    ok: 'Delete', danger: true
+  });
   if (!yes) return;
-  stopIfPlaying(it);
+  const removed = isAlbum ? S.base.filter((x) => x.path.startsWith(it.path + '/')) : [it];
+  if (S.now && removed.includes(S.now)) { try { audio.pause(); } catch (e) { /* ignore */ } }
   try {
     if (!drv) {
-      const r = await DESK.file.remove(it.file.rel);
+      const r = await DESK.file.remove(isAlbum ? it.path : it.file.rel);
       if (!r || !r.ok) { warn((r && r.message) || 'Could not delete'); return; }
     } else {
+      let id = isAlbum ? '' : it.file.id;
+      if (isAlbum) { const t = it.tracks.find((x) => x.dir === it.path && x.file && x.file.parent); id = t ? t.file.parent : ''; }
+      if (!id) { warn('Could not find the folder on Google Drive'); return; }
       if (!(await gdWriteReady())) return;
-      await gdFetch(GD_API + '/drive/v3/files/' + it.file.id + '?supportsAllDrives=true', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+      await gdFetch(GD_API + '/drive/v3/files/' + id + '?supportsAllDrives=true', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
     }
-    const keep = S.selected && S.selected !== it && !(S.selected.kind === 'album' && S.selected.tracks.length === 1 && S.selected.tracks[0] === it) ? S.selected.path : '';
-    S.base = S.base.filter((x) => x !== it);
-    S.queue = S.queue.filter((x) => x !== it);
-    if (S.now === it) { S.now = null; renderPlayer(); }
-    Object.keys(S.memo).forEach((k) => { if (S.memo[k] === it.path) delete S.memo[k]; });
+    const keep = S.selected && S.selected !== it && !removed.includes(S.selected) && !(S.selected.kind === 'album' && S.selected.tracks.every((t) => removed.includes(t))) ? S.selected.path : '';
+    S.base = S.base.filter((x) => !removed.includes(x));
+    S.queue = S.queue.filter((x) => !removed.includes(x));
+    if (S.now && removed.includes(S.now)) { S.now = null; renderPlayer(); }
+    const gone = new Set(removed.map((x) => x.path).concat(isAlbum ? [it.path] : []));
+    Object.keys(S.memo).forEach((k) => { if (gone.has(S.memo[k])) delete S.memo[k]; });
     applyLocalChange(keep);
   } catch (e) { warn(e.status === 403 ? 'Google Drive did not allow the change' : (e.message || 'Could not delete')); }
+}
+/* a text file (a document or lyrics) is opened in a window with a text field; the answer is the new text, or null when cancelled */
+function editDialog(it, text) {
+  return new Promise((resolve) => {
+    closeDialog();
+    const d = document.createElement('div');
+    d.className = 'dlg ask edit'; d.id = 'dlg';
+    d.innerHTML = `<div class="dlg-box src" role="dialog" aria-label="Edit">
+      <div class="dlg-h"><div><h3>${esc(it.title)}</h3></div></div>
+      <textarea class="edit-ta" id="editTa" spellcheck="false"></textarea>
+      <p class="up-err" id="editErr" hidden></p>
+      <div class="ask-btns"><button type="button" class="ghost" data-a="no">Cancel</button><button type="button" class="primary" data-a="ok">Save</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const ta = $('#editTa'); ta.value = text;
+    const done = (v) => { document.removeEventListener('keydown', onKey, true); d.remove(); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } else if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); done(ta.value); } };
+    document.addEventListener('keydown', onKey, true);
+    d.addEventListener('click', (e) => { if (e.target === d) { done(null); return; } const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a === 'ok' ? ta.value : null); });
+    ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0;
+  });
+}
+async function fileEdit(it) {
+  if (!it || !it.file || it.kind !== 'text') return;
+  const drv = !(DESK && S.desk);
+  if (drv && it.file.isDoc) { warn('Google Docs files can be edited only on Google Drive'); return; }
+  const old = await ensureText(it);
+  if (it.big) { warn('This file is too large to edit here'); return; }
+  const v = await editDialog(it, old);
+  if (v === null) return;
+  const next = String(v).replace(/\r\n?/g, '\n');
+  if (next === old) return;
+  try {
+    const bytes = new TextEncoder().encode(next);
+    if (!drv) {
+      const r = await DESK.file.write(it.file.rel, bytes);
+      if (!r || !r.ok) { warn((r && r.message) || 'Could not save'); return; }
+      it.file = new DeskFile(it.file.base, { p: it.file.rel, s: r.s, m: r.m });
+    } else {
+      if (!(await gdWriteReady())) return;
+      const r = await gdFetch(GD_UP + '/' + it.file.id + '?uploadType=media&supportsAllDrives=true&fields=' + UP_FIELDS, { method: 'PATCH', headers: { 'Content-Type': 'text/plain; charset=UTF-8' }, body: new Blob([bytes]) });
+      const m = await r.json();
+      it.file.size = Number(m.size) || bytes.length;
+      it.file.lastModified = Date.parse(m.modifiedTime) || Date.now();
+    }
+    it.text = next; it.big = false; it._hay = null;
+    it.size = it.file.size; it.modified = it.file.lastModified;
+    renderList(); markSelectedRow();
+    if (S.selected === it) renderDetail();
+  } catch (e) { warn(e.status === 403 ? 'Google Drive did not allow the change' : (e.message || 'Could not save')); }
 }
 function fileOpenOnline(it) {
   const f = it.file;
@@ -2299,12 +2448,14 @@ function fileMenuRows(it) {
   if (!it || !canEditFiles()) return [];
   const rows = [];
   if (it.kind === 'album') {
-    rows.push({ label: 'Rename', icon: 'fa-pen', run: () => fileRename(it) });
+    rows.push({ label: 'Rename', icon: 'fa-pen-to-square', run: () => fileRename(it) });
     if (DESK && S.desk) rows.push({ label: revealLabel(), icon: 'fa-folder-open', run: () => DESK.file.reveal(it.path) });
+    rows.push({ label: 'Delete', icon: 'fa-trash', danger: true, run: () => fileDelete(it) });
     return rows;
   }
   if (!it.file) return rows;
-  rows.push({ label: 'Rename', icon: 'fa-pen', run: () => fileRename(it) });
+  if (it.kind === 'text' && (it.section === 'docs' || it.section === 'lyrics') && !(it.file.isDoc && !(DESK && S.desk))) rows.push({ label: it.section === 'lyrics' ? 'Change Lyrics' : 'Edit', icon: 'fa-file-pen', run: () => fileEdit(it) });
+  rows.push({ label: 'Rename', icon: 'fa-pen-to-square', run: () => fileRename(it) });
   if (DESK && S.desk) rows.push({ label: revealLabel(), icon: 'fa-folder-open', run: () => DESK.file.reveal(it.file.rel) });
   else rows.push({ label: 'Open in Browser', icon: 'fa-arrow-up-right-from-square', run: () => fileOpenOnline(it) });
   rows.push({ label: 'Delete', icon: 'fa-trash', danger: true, run: () => fileDelete(it) });
@@ -2316,6 +2467,15 @@ function lyricsOf(t) {
   return list.find((x) => x.linkTrack === t) || list.find((x) => normT(x.title) === normT(t.title)) || null;
 }
 document.addEventListener('contextmenu', (e) => {
+  const reader = e.target.closest && e.target.closest('#reader');
+  if (reader && S.selected && (S.selected.section === 'lyrics' || S.selected.section === 'docs')) {
+    const value = reader.dataset.copyText;
+    if (value) {
+      e.preventDefault();
+      openCtx(e.clientX, e.clientY, [{ label: 'Copy', icon: 'fa-copy', run: () => copyText(value) }], true);
+      return;
+    }
+  }
   const eb = e.target.closest && e.target.closest('#detail .eyebrow');
   if (eb && S.vault && S.selected && S.selected.kind === 'album') {
     const al = S.selected, cur = kindLabel(al);
@@ -2334,7 +2494,7 @@ document.addEventListener('contextmenu', (e) => {
   const rows = [];
   if (t.classList.contains('track') && it && it.kind === 'audio') {
     const ly = lyricsOf(it);
-    if (ly) rows.push({ label: 'Lyrics', icon: 'fa-book', run: () => {
+    if (ly) rows.push({ label: 'Lyrics', icon: 'fa-newspaper', run: () => {
       S.secret = {}; go('lyrics', false, true, true); selectItem(ly, { top: true });
       const show = () => { const r = document.querySelector('#list .row[data-uid="' + ly.uid + '"]'); if (r) r.scrollIntoView({ block: 'center' }); };
       show(); requestAnimationFrame(show);
@@ -2357,10 +2517,6 @@ function openEngDialog() {
       <button class="ghost" data-e="export"><i class="fa-solid fa-file-arrow-down"></i>Export Dates</button>
       <button class="ghost" data-e="import"><i class="fa-solid fa-file-arrow-up"></i>Import Dates</button>
     </div>
-    <div class="eng-sec dlg-drive">
-      <p class="eng-cap">Menu Sections</p>
-      ${GROUPS.map((g) => `<label class="chk${g.id === 'music' ? ' locked' : ''}"><input type="checkbox" data-grp="${g.id}" ${S.hideGroups.includes(g.id) ? '' : 'checked'} ${g.id === 'music' ? 'disabled' : ''}><i class="box"></i><span>${esc(g.label)}</span></label>`).join('')}
-    </div>
     <p class="eng-note">Export saves every date you changed. Import puts them back by file path, so it also works after a new build or on another device</p>
     <input type="file" id="engFile" accept=".json,application/json" hidden>
   </div>`;
@@ -2382,15 +2538,6 @@ function openEngDialog() {
       setTimeout(() => URL.revokeObjectURL(u), 30000);
       toast('Exported ' + out.count + ' dates');
     }
-  });
-  d.addEventListener('change', (e) => {
-    const c = e.target.closest && e.target.closest('input[data-grp]');
-    if (!c || c.dataset.grp === 'music') return;
-    const set = new Set(S.hideGroups);
-    if (c.checked) set.delete(c.dataset.grp); else set.add(c.dataset.grp);
-    S.hideGroups = [...set];
-    lsSet('console-hide:' + (S.user ? S.user.id : ''), JSON.stringify(S.hideGroups));
-    if (SEC[S.section] && SEC[S.section].group && S.hideGroups.includes(SEC[S.section].group)) go('home'); else { renderNav(); renderList(); }
   });
   $('#engFile').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
@@ -2415,7 +2562,6 @@ function openEngDialog() {
   if (!b) return;
   go(b.dataset.sec, true);
 }));
-$('#upload').addEventListener('click', () => openUpload());
 $('#sort').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sort]');
   if (!b) return;
@@ -2568,11 +2714,11 @@ window.addEventListener('pointerup', () => { seeking = false; });
 })();
 pseek.addEventListener('input', () => { audio.currentTime = Number(pseek.value); setFill(pseek); $('#pcur').textContent = fmt(pseek.value); });
 const pvol = $('#pvol');
-pvol.addEventListener('input', () => { S.vol = Number(pvol.value); S.muted = false; lsSet('vault-vol', String(S.vol)); applyVolume(); setFill(pvol); updateMuteIcon(); });
+pvol.addEventListener('input', () => { S.vol = Number(pvol.value) * VOL_STEP; S.muted = false; lsSet('vault-vol', String(S.vol)); applyVolume(); setFill(pvol); updateMuteIcon(); });
 $('#pmute').addEventListener('click', () => { S.muted = !S.muted; applyVolume(); updateMuteIcon(); });
 function updateMuteIcon() {
   const ic = $('#pmute i');
-  ic.className = 'fa-solid ' + (S.muted || S.vol === 0 ? 'fa-volume-xmark' : S.vol < 40 ? 'fa-volume-low' : 'fa-volume-high');
+  ic.className = 'lu ' + (S.muted || S.vol === 0 ? 'lu-volume-x' : S.vol < 40 ? 'lu-volume-1' : 'lu-volume-2');
 }
 
 /* keyboard */
@@ -2615,7 +2761,7 @@ $('#fallback').addEventListener('change', async (e) => {
   e.target.value = '';
   if (!files.length) return;
   S.handle = null; S.desk = null;
-  S.source = 'local'; S.drive = null;
+  S.source = 'local'; S.drive = null; GD.dead = false; hideReconnect();
   lsSet(srcKey(), '{"type":"local"}');
   setScanning(true, 'Reading folder…');
   const root = files[0].webkitRelativePath.split('/')[0];
@@ -2654,8 +2800,7 @@ document.addEventListener('drop', async (e) => {
 /* ================= Google Drive ================= */
 const GD_API = lsGet('console-gapi', 'https://www.googleapis.com');
 const GD_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-/* full access is requested only after you agree to rename or delete files on Drive */
-const gdScope = () => (lsGet('console-gd-write', '') === '1' ? 'https://www.googleapis.com/auth/drive' : GD_SCOPE);
+const gdScope = () => 'https://www.googleapis.com/auth/drive'; /* full access from the first sign-in: no second question when files are renamed, edited or deleted */
 const GD_FOLDER = 'application/vnd.google-apps.folder';
 const GD_SHORT = 'application/vnd.google-apps.shortcut';
 const GD_DOC = 'application/vnd.google-apps.document';
@@ -2762,7 +2907,7 @@ function gdToken(interactive) {
           client_id: cid,
           scope: gdScope(),
           callback: (r) => {
-            if (r && r.access_token) { gdApply(r.access_token, r.expires_in); fin(resolve, GD.token); }
+            if (r && r.access_token) { gdApply(r.access_token, r.expires_in); GD.wrote = true; fin(resolve, GD.token); }
             else fin(reject, new Error(gdMsg(r && r.error, r && (r.error_description || r.error))));
           },
           error_callback: (e) => fin(reject, new Error(gdMsg(e && e.type)))
@@ -2778,6 +2923,7 @@ function gdToken(interactive) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && DESK && GD.pending) DESK.google.cancel(); });
 /* small button shown when the Google session ran out and could not be renewed quietly */
 function showReconnect() {
+  if (S.source !== 'drive') { hideReconnect(); return; } /* a local folder never needs Google */
   GD.dead = true;
   if ($('#gdBar')) return;
   const b = document.createElement('button');
@@ -2980,7 +3126,6 @@ function openSourceDialog(required, note) {
   if (required) addCopy(d);
   if (required) d.dataset.req = '1';
   d.innerHTML = `<div class="dlg-box src" role="dialog" aria-label="Choose Source">
-    <div class="aq-top"><i class="fa-brands fa-pied-piper dlg-mark"></i>${required ? '' : '<button class="iconbtn sm" data-d="close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>'}</div>
     <div class="dlg-h"><div><h3>Choose Source</h3><p class="dlg-sub">Where are your files? You can change this later</p></div></div>
     <div class="dlg-opts">
       <button class="ghost" data-d="local"><i class="fa-solid fa-computer"></i>This Computer</button>
@@ -3292,7 +3437,6 @@ function showAuth() {
 async function enterApp(user) {
   S.user = user;
   S.secret = {}; S.memo = {}; S.scrollMemo = {}; S.visited = new Set(); S.dScroll = {}; S.dKey = '';
-  try { S.hideGroups = (JSON.parse(lsGet('console-hide:' + user.id, '["novels"]')) || []).filter((g) => g !== 'music'); } catch (e) { S.hideGroups = []; }
   applyProfile();
   setScanning(true);
   await sleep(350);
@@ -3374,7 +3518,7 @@ async function boot() {
 }
 async function boot1() {
   applyTheme();
-  pvol.value = S.vol; setFill(pvol); updateMuteIcon(); applyVolume();
+  pvol.value = S.vol / VOL_STEP; setFill(pvol); updateMuteIcon(); applyVolume();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
   renderAll();
   fitBrand();
@@ -3408,6 +3552,7 @@ const GD_UP = 'https://www.googleapis.com/upload/drive/v3/files';
 const UP_FIELDS = 'id,name,mimeType,size,modifiedTime,parents';
 const UP_ROOT = { lyrics: 'Lyrics', demo: 'Demos', disc: 'Discography', video: 'Videos', docs: 'Docs/Music' };
 const UP_SECS = new Set(Object.keys(UP_ROOT));
+const UP_MENU = { lyrics: 'Lyrics', demo: 'Demo', disc: 'Album', docs: 'Document', video: 'Video' };
 const UP_LABEL = { lyrics: 'Lyrics', demo: 'Demo', disc: 'Track', docs: 'Document', video: 'Video' };
 const AUDIO_ACCEPT = '.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,audio/*';
 const UP_CFG = {
@@ -3604,14 +3749,13 @@ async function runUpload(sec, v, onProg) {
 
 /* ---- the dialog ---- */
 function upFieldHtml(f) {
-  const opt = f.req ? '' : '<i>optional</i>';
+  const opt = '';
   if (f.type === 'seg') return `<div class="fld"><span>${f.label}</span><div class="seg" data-seg="${f.id}">${f.opts.map((o) => `<button type="button" data-v="${o}" class="${o === f.def ? 'on' : ''}">${o}</button>`).join('')}</div></div>`;
   if (f.type === 'file') return `<div class="fld"><span>${f.label}${opt}</span><button type="button" class="ghost pick" data-pick="${f.id}"><i class="fa-solid fa-file-arrow-up"></i><em>Choose File</em></button><input type="file" hidden data-file="${f.id}" accept="${f.accept}"></div>`;
   if (f.type === 'area') return `<div class="fld"><span>${f.label}</span><textarea data-in="${f.id}" rows="7" spellcheck="false"></textarea></div>`;
   return `<div class="fld"><span>${f.label}${opt}</span><input data-in="${f.id}" type="${f.type === 'num' ? 'number' : 'text'}" ${f.type === 'num' ? 'min="1" max="999" inputmode="numeric"' : 'maxlength="150"'} autocomplete="off" spellcheck="false"></div>`;
 }
-function openUpload() {
-  const sec = S.section;
+function openUpload(sec = S.section) {
   if (!UP_SECS.has(sec)) return;
   if (!upCanWrite()) { warn('Upload works with the desktop app and with Google Drive'); return; }
   closeDialog();
@@ -3619,9 +3763,9 @@ function openUpload() {
   cfg.forEach((f) => { if (f.def) v[f.id] = f.def; });
   const d = document.createElement('div');
   d.className = 'dlg ask up'; d.id = 'dlg';
-  d.innerHTML = `<div class="dlg-box" role="dialog" aria-label="Upload"><div class="dlg-h"><div><h3>Upload ${UP_LABEL[sec]}</h3><p class="dlg-sub">${S.source === 'drive' ? 'It goes to your Google Drive.' : 'It is saved in your folder.'}</p></div></div>
+  d.innerHTML = `<div class="dlg-box" role="dialog" aria-label="Upload"><div class="dlg-h"><div><h3>Upload ${UP_LABEL[sec]}</h3><p class="dlg-sub">${S.source === 'drive' ? 'It goes to your Google Drive' : 'It is saved in your folder'}</p></div></div>
     <form class="dlg-drive up-f" id="upF" autocomplete="off">${cfg.map(upFieldHtml).join('')}</form>
-    <div class="up-prog" id="upProg" hidden><div class="up-bar"><i id="upBar"></i></div><p id="upTxt"></p></div>
+    <div class="up-prog" id="upProg" hidden><div class="up-bar"><i id="upBar"></i></div></div>
     <p class="up-err" id="upErr" hidden></p>
     <div class="ask-btns"><button type="button" class="ghost" data-a="no">Cancel</button><button type="button" class="primary" data-a="ok" id="upGo" disabled>Upload</button></div></div>`;
   document.body.appendChild(d);
@@ -3644,7 +3788,7 @@ function openUpload() {
     d.querySelectorAll('input,textarea,button').forEach((x) => { if (!x.matches('[data-a="no"]')) x.disabled = true; });
     $('#upProg').hidden = false; $('#upBar').style.width = '0%';
     try {
-      await runUpload(sec, v, (i, n, f, name) => { $('#upBar').style.width = Math.round(((i + f) / n) * 100) + '%'; $('#upTxt').textContent = (n > 1 ? (i + 1) + ' of ' + n + ' · ' : '') + name; });
+      await runUpload(sec, v, (i, n, f) => { $('#upBar').style.width = Math.round(((i + f) / n) * 100) + '%'; });
       busy = false; close();
     } catch (err) {
       busy = false;
