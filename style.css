@@ -817,7 +817,7 @@ body{overflow-x:hidden}
 .p-ctl{flex:0 0 auto;min-width:0}
 .p-seek{flex:1 1 0;min-width:0;position:relative}
 .p-seek input[type=range]{min-width:0}
-.player.lv1 .p-seek span:first-child{display:none}
+.player.lv1 .p-seek span{display:none} /* both times go at once, the time line takes their place */
 .player.lv2 .p-seek span{display:none}
 .player.lv4 .p-cover{display:none}
 .player.lv5 .p-sub{display:none}
@@ -1167,14 +1167,10 @@ i.lu-play svg,i.lu-pause svg,i.lu-skip-back svg,i.lu-skip-forward svg{fill:curre
 .facts{grid-template-columns:1fr}
 .fact{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
 .fact b{text-align:right;min-width:0}
-.ask.edit .dlg-box.src{width:min(640px,calc(100% - 32px))}
-.edit-ta{width:100%;min-height:320px;max-height:60vh;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:transparent;font-size:14px;line-height:1.55;color:var(--text);resize:vertical;text-align:left}
 
 /* round 2 */
-.ctx button{font-weight:500}
 .count{display:none}
 .facts{display:none}
-.edit-ta:focus,.edit-ta:focus-visible{outline:none;box-shadow:none;border-color:var(--line2)}
 .ask .dlg-box.src{gap:20px;text-align:center;align-items:stretch}
 .ask .src .dlg-h h3{font-size:26px;line-height:32px;font-weight:700;word-break:break-word}
 .ask .src .ask-btns{margin-top:10px}
@@ -1187,3 +1183,120 @@ i.lu-play svg,i.lu-pause svg,i.lu-skip-back svg,i.lu-skip-forward svg{fill:curre
 
 /* round 5 */
 .ctx button i.fa-pen-to-square{font-size:15px}
+
+/* round 6: the play/pause button no longer scales on hover (scaling made the two pause bars jump by a pixel); the left menu icons sit 0.2px lower */
+.p-ctl .roundbtn,.p-ctl .roundbtn:hover{transform:none;transition:opacity .12s}
+.p-ctl .roundbtn:hover{opacity:.88}
+.nav button i{transform:translateY(.2px)}
+
+/* round 7: the album name in the player is medium weight */
+.p-sub{font-weight:400}
+
+/* round 8: the pause icon gets an even size, so it sits on whole pixels in the middle of the 30px button */
+
+/* round 9: play and pause icons half a pixel to the left; logo 32px, no hover animation */
+.side .brand i,.brand i{font-size:32px;transition:none}
+.brand:hover i{transform:none}
+
+/* round 10: pause a little more to the left; the play triangle a little to the left and up */
+
+/* round 11: the logo box is as tall as the search field (44px) and starts on the same line, so both centres match; the menu keeps its place */
+@media (min-width:701px){
+  .side .brand{height:44px;margin-bottom:8px}
+}
+
+/* round 12: play / pause a little to the right again (the last move was too much) */
+.d-title .eyebrow{user-select:none}
+
+/* round 13: play / pause nudged to the right once more (the triangle also a touch lower) */
+
+/* ===== play / pause icon position in the player: the ONLY place to change it =====
+   pause:    translateX(+ right, - left), translateY(+ down, - up)
+   triangle: same; its own small shift is needed because a triangle looks off-centre when it is mathematically centred */
+.p-ctl .roundbtn.playing i{font-size:12px;margin:0;transform:translate(0,0)}
+.p-ctl .roundbtn:not(.playing) i{margin:0;transform:translate(.25px,0px)}
+
+/* ===== lyrics edited in place: the text field has no border or ring of its own (the card around it is the frame) ===== */
+.reader.editing{padding:22px;gap:14px;text-align:left}
+.lyr-ta,.lyr-ta:hover,.lyr-ta:focus,.lyr-ta:focus-visible,.lyr-ta:active{display:block;width:100%;min-height:240px;padding:0;border:0;outline:none;box-shadow:none;background:transparent;font:inherit;font-size:16px;line-height:1.7;color:var(--text);resize:none;overflow:hidden;text-align:left}
+.lyr-btns{display:flex;gap:10px;justify-content:center;padding:4px 0 0}
+.lyr-btns{width:100%}
+.lyr-btns .ghost,.lyr-btns .primary{flex:1 1 0;min-width:0;height:38px;padding:0 12px;border-radius:12px;font-size:13px;justify-content:center;align-items:center;gap:8px}
+.lyr-btns i{font-size:13px}
+
+/* the frame of the text card is the same while reading, editing and clicking: nothing is added around the field */
+.reader.editing,.reader.editing:focus-within{border:1px solid var(--line);outline:none;box-shadow:none}
+.reader.editing *:focus,.reader.editing *:focus-visible{outline:none;box-shadow:none}
+
+/* ---- batch: spacing, modal button icons, inverted selection, no counts, fixed player controls ---- */
+/* the controls keep their place whatever the length of the song title is */
+.p-left{flex:0 1 auto;max-width:clamp(170px,40cqw,360px);min-width:0}
+/* equal gap: search -> title and title -> first element */
+.list>.grp-none:first-child{display:none}
+.list{margin-top:-2px}
+.list:has(>.grp-h:first-child){margin-top:-6px}
+.list>.grp-h:first-child,.col-h+.grp-h{padding-top:0}
+/* icons in the buttons of windows */
+.ask-btns>*{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.ask-btns>* i{font-size:13px}
+.dlg-box .ask-btns button i{pointer-events:none}
+/* selection in text fields: inverted (light on dark theme, dark on light theme) */
+input::selection,textarea::selection,.detail textarea::selection,.reader textarea::selection,.dlg input::selection,.dlg textarea::selection{background:var(--text);color:var(--bg)}
+/* no counts next to the menu items */
+.nav button>.n,.tabbar button>.n{display:none}
+
+
+/* By Date / By Name: centred on the capitals of the title (tune the number: more = higher) */
+.head #sort{transform:translateY(-1px)}
+
+/* Close App: white fill, black text and icon, centred like Upload */
+.ctx button.close-app,.ctx.plain button.close-app,.ctx.fit button.close-app{background:var(--inv);color:var(--invtext);justify-content:center;text-align:center;gap:10px;padding:9px 14px;white-space:nowrap}
+.ctx button.close-app i{color:var(--invtext);width:auto}
+.ctx button.close-app:hover{background:var(--inv);color:var(--invtext);opacity:.88}
+
+/* Home: the label under the title is as far from it as the title is from the search (more negative = closer) */
+.main:has(.list>.home) .head{margin-bottom:-13px}
+
+/* Delete is no longer red: white fill, black text and icon, centred, like Upload */
+.primary.danger{background:var(--inv);color:var(--invtext)}
+.ctx button.danger,.ctx.plain button.danger,.ctx.fit button.danger{background:var(--inv);color:var(--invtext);justify-content:center;text-align:center;gap:10px;padding:9px 14px;white-space:nowrap}
+.ctx button.danger i{color:var(--invtext);width:auto}
+.ctx button.danger:hover{background:var(--inv);color:var(--invtext);opacity:.88}
+
+/* Home: the label starts between the left edge of the title and of the first cover, as in the sections */
+.home-main>.hsec-h{padding-left:4px}
+
+/* ---- context menus: equal, centred, as wide as the longest item ---- */
+.ctx,.ctx.plain,.ctx.fit{width:max-content;min-width:0;max-width:min(300px,calc(100vw - 16px))}
+.ctx button,.ctx.plain button,.ctx.fit button{justify-content:center;text-align:center;gap:10px;padding:9px 14px;width:100%;min-width:0}
+.ctx button.ctr,.ctx.plain button.ctr,.ctx.fit button.ctr,.ctx button.up,.ctx button.danger,.ctx button.close-app{justify-content:center;text-align:center}
+.ctx button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx button i,.ctx.fit button i,.ctx button.up i,.ctx button.danger i,.ctx button.close-app i{width:16px;flex:0 0 16px;text-align:center}
+.ctx button i.fa-pen-to-square{font-size:13px}
+/* buttons are rounded like the ones in the menus */
+.src .dlg-drive .primary,.src .dlg-drive .ghost,.src .ask-btns .primary,.src .ask-btns .ghost,.authleft #authGo,.authleft.up #authGo{border-radius:8px}
+
+
+/* the window has no frame now: the same gap (24px) from every edge to the content: top, bottom, left and right */
+@media (min-width:701px){
+  :root{--edge:24px;--pb:24px}
+  .side{padding:var(--edge) 14px var(--pb) calc(var(--edge) - 12px)} /* the icons of the menu start 24px from the left edge (the hover box 12px earlier) */
+  .main{padding-top:var(--edge);padding-bottom:var(--pb)}
+  .detail{padding-top:var(--edge);padding-right:var(--edge);padding-bottom:var(--pb)}
+}
+
+/* every context menu: icon and text centred */
+.ctx button,.ctx.plain button,.ctx.fit button,.ctx button.lft{justify-content:center !important;text-align:center !important}
+
+/* menus are centred now: the icon takes only its own width, so the space left of it equals the space right of the text */
+.ctx button i,.ctx.fit button i,.ctx button.up i,.ctx button.danger i,.ctx button.close-app i{width:auto;flex:0 0 auto}
+
+/* Lyrics and Docs: the thumbnail is not darkened while the row is hovered */
+@media (hover:hover){.row:not(:has(.rowplay)):hover .lead-cover{filter:none}}
+/* context menus: left-aligned again, icons in a box of the same width */
+.ctx button,.ctx.plain button,.ctx.fit button,.ctx button.up,.ctx button.danger,.ctx button.close-app,.ctx button.ctr,.ctx button.lft{justify-content:flex-start !important;text-align:left !important}
+.ctx button i,.ctx.fit button i,.ctx button.up i,.ctx button.danger i,.ctx button.close-app i{width:16px;flex:0 0 16px;text-align:center}
+.ctx button i.fa-pen-to-square{font-size:14.5px}
+
+/* only Upload, Remove and Copy have icons and sit in the centre; every other item is plain text on the left */
+.ctx button.up,.ctx button.danger,.ctx button.ctr,.ctx.plain button.up,.ctx.plain button.danger,.ctx.fit button.up,.ctx.fit button.danger{justify-content:center !important;text-align:center !important}
